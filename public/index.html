@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b2a3c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>COPAS TSM Antártica</title>
+  <meta name="description" content="Última temperatura superficial del mar medida in situ en el Paso Drake, las Shetland del Sur y la Península Antártica (56–72°S).">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <!-- Estilos de la página (van aquí mismo para no depender de otro archivo) -->
+  <style>
+:root {
+  --bg: #f4f7f9; --card: #fff; --ink: #10222e; --muted: #5d7180; --line: #e1e8ed;
+  --brand: #0b2a3c; --accent: #1479a8; --warn: #b45309; --stale: #9aa7b0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0b1820; --card: #12232e; --ink: #e6eef3; --muted: #93a7b5; --line: #20343f; --accent: #4cb3e0; }
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: hidden; }
+body { margin: 0; background: var(--bg); color: var(--ink); padding-bottom: env(safe-area-inset-bottom); -webkit-font-smoothing: antialiased; }
+
+.top {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--brand); color: #fff; padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+  position: sticky; top: 0; z-index: 1000;
+}
+.top h1 { margin: 0; font-size: 1.1rem; font-weight: 650; }
+.sub { margin: 2px 0 0; opacity: .75; font-size: .85rem; }
+.refresh { background: rgba(255,255,255,.12); border: 0; color: #fff; border-radius: 50%; width: 42px; height: 42px; display: grid; place-items: center; cursor: pointer; }
+.refresh.spin svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.banner { margin: 10px 12px 0; padding: 10px 12px; border-radius: 10px; background: #e6f2f8; color: #0c4a6e; font-size: .85rem; }
+.banner.warn { background: #fef3c7; color: #78350f; }
+
+.summary .meta { min-width: 0; overflow-wrap: anywhere; }
+.summary { display: flex; align-items: center; gap: 16px; padding: 16px; margin: 12px; background: var(--card); border-radius: 14px; border: 1px solid var(--line); }
+.big { font-size: 3rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.big small { font-size: 1.2rem; font-weight: 500; color: var(--muted); margin-left: 2px; }
+.lbl { font-weight: 600; }
+.muted { color: var(--muted); font-size: .9rem; }
+.small { font-size: .78rem; margin-top: 2px; }
+
+#map { height: 72vh; min-height: 380px; max-height: 760px; margin: 0 12px; border-radius: 14px; border: 1px solid var(--line); z-index: 0; }
+.legend { position: relative; margin: 8px 30px 0 16px; font-size: .72rem; color: var(--muted); }
+.legend .blocks { display: flex; gap: 1px; height: 12px; border-radius: 4px; overflow: hidden; background: var(--bg); }
+.legend .blocks span { flex: 1; }
+.legend .ticks { position: relative; height: 16px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.legend .ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.legend .ticks span::before { content: ""; position: absolute; left: 50%; top: -5px; width: 1px; height: 4px; background: var(--muted); }
+.legend .unit { position: absolute; right: -24px; top: 14px; }
+
+
+.dot.small { border-width: 1.5px; box-shadow: 0 1px 2px rgba(0,0,0,.45); }
+.dot { border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); color: #fff; font: 700 11px system-ui; display: grid; place-items: center; }
+.tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); font-size: .75rem; padding: 4px 6px; border-radius: 6px; z-index: 2000; }
+.foot { text-align: center; color: var(--muted); font-size: .75rem; padding: 8px 16px 24px; }
+/* GEBCO: atenuar un poco el relieve para que los marcadores destaquen */
+.leaflet-tile-pane .leaflet-layer:first-child { filter: saturate(.85) brightness(1.02); }
+/* Nombres de localidades sobre la batimetría */
+.place span { position: relative; left: 6px; top: -8px; white-space: nowrap; font: 600 11px system-ui, sans-serif; color: #1f2d36; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; }
+.place::before { content: ""; position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #1f2d36; border: 1px solid #fff; left: -3px; top: -3px; }
+/* Logos institucionales (fondo blanco siempre, también en modo oscuro) */
+.logos { background: #fff; padding: 10px 16px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 28px; border-bottom: 1px solid #e1e8ed; }
+.logos img { height: 46px; width: auto; max-width: 100%; display: block; }
+@media (max-width: 480px) { .logos img { height: 40px; } }
+.credit { margin: 0 0 6px; font-size: .8rem; color: var(--ink); }
+.credit a { color: var(--accent); }
+
+/* ── Sección de sensores: acordeón por categoría ───────────────────── */
+.sensors { margin: 18px 12px 0; }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 4px 8px; }
+.sec-head h2 { margin: 0; font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.sec-head span { font-size: .75rem; color: var(--muted); }
+
+.acc { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 1px 2px rgba(16,34,46,.04); }
+.group + .group { border-top: 1px solid var(--line); }
+.group > summary {
+  list-style: none; cursor: pointer; user-select: none;
+  display: grid; grid-template-columns: 4px 1fr auto 18px; align-items: center; gap: 0 12px;
+  padding: 13px 14px 13px 12px;
+}
+.group > summary::-webkit-details-marker { display: none; }
+.group > summary:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.g-bar { align-self: stretch; border-radius: 2px; background: var(--stale); }
+.g-text { min-width: 0; }
+.g-title { display: block; font-weight: 650; font-size: .95rem; line-height: 1.25; }
+.g-sub { display: block; font-size: .74rem; color: var(--muted); line-height: 1.3; margin-top: 1px; }
+.row.nospark { grid-template-columns: 58px 1fr 0; }
+.g-meta { display: block; font-size: .75rem; color: var(--muted); margin-top: 2px; }
+.g-range { font-size: .9rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g-range.none { color: var(--muted); font-weight: 500; }
+.g-chev { width: 18px; height: 18px; color: var(--muted); transition: transform .18s ease; }
+.group[open] .g-chev { transform: rotate(90deg); }
+.group[open] > summary { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+
+.rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.row {
+  display: grid; grid-template-columns: 58px 1fr 76px; align-items: center; gap: 0 12px;
+  padding: 10px 14px 10px 28px; cursor: pointer;
+}
+.row + .row { border-top: 1px solid var(--line); }
+.row:hover { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.pill { text-align: center; font-weight: 700; font-size: .95rem; font-variant-numeric: tabular-nums; color: #fff; border-radius: 8px; padding: 5px 0; }
+.pill.stale { background: var(--stale) !important; }
+.r-text { min-width: 0; }
+.r-name { font-weight: 600; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-sub { font-size: .72rem; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-sub.stale { color: var(--warn); }
+.r-coord { font-size: .72rem; color: var(--muted); margin-top: 1px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row svg.spark { width: 76px; height: 28px; overflow: visible; }
+.r-err { grid-column: 2 / -1; font-size: .72rem; color: var(--warn); margin-top: 4px; }
+
+/* ── "¿Por qué algunos círculos están en gris?" ───────────────────── */
+.info { margin: 10px 12px 0; font-size: .82rem; }
+.info > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; padding: 2px 4px; }
+.info > summary::-webkit-details-marker { display: none; }
+.info > summary::before { content: "i"; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid currentColor; font: 700 10px/1 Georgia, serif; }
+.info[open] > summary { margin-bottom: 8px; }
+.info-body { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.info p { color: var(--muted); margin: 0 0 10px; line-height: 1.45; }
+.info table { width: 100%; border-collapse: collapse; }
+.info th, .info td { text-align: left; vertical-align: top; padding: 7px 6px 7px 0; border-top: 1px solid var(--line); line-height: 1.35; }
+.info th { font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; border-top: 0; }
+.info td:nth-child(2) { white-space: nowrap; font-weight: 650; font-variant-numeric: tabular-nums; }
+.info td:nth-child(3) { color: var(--muted); }
+
+/* ── Selector Temperatura | Anomalía ─────────────────────────────── */
+.modes[hidden] { display: none; }
+.modes { display: flex; margin: 12px 12px 0; padding: 3px; gap: 3px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.modes button { flex: 1; border: 0; background: transparent; color: var(--muted); font: 600 .9rem system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 9px 8px; border-radius: 9px; cursor: pointer; }
+.modes button[aria-pressed="true"] { background: var(--brand); color: #fff; }
+.modes button:disabled { opacity: .45; cursor: not-allowed; }
+
+#climnote { margin-top: 3px; line-height: 1.35; }
+
+/* ── Resumen por macrozona ───────────────────────────────────────── */
+.zsum { margin: 10px 12px 12px; padding: 14px; background: var(--card); border-radius: 14px; border: 1px solid var(--line); }
+.zsum-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.zgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 520px) { .zgrid { grid-template-columns: repeat(2, 1fr); } }
+.zone { --zc: var(--stale); text-align: left; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+  border-left: 5px solid var(--zc); border-radius: 10px; padding: 8px 10px; cursor: pointer; min-width: 0; }
+.zone.empty { opacity: .7; }
+.z-name { font-weight: 650; font-size: .85rem; }
+.z-val { font-size: 1.9rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.z-val small { font-size: .9rem; font-weight: 500; color: var(--muted); margin-left: 2px; }
+.z-meta { font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ── Selector Fuente | Zona de la lista ──────────────────────────── */
+.groupby { display: inline-flex; padding: 2px; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; }
+.groupby button { border: 0; background: transparent; color: var(--muted); font: 600 .75rem system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 5px 10px; border-radius: 7px; cursor: pointer; }
+.groupby button[aria-pressed="true"] { background: var(--brand); color: #fff; }
+.sec-head { align-items: center; }
+  </style>
+</head>
+<body>
+  <div class="logos">
+    <img src="logos.png" alt="Universidad de Concepción · COPAS Coastal" width="871" height="140">
+    <img src="logo-doce.png" alt="Departamento de Oceanografía, Universidad de Concepción" width="582" height="140">
+  </div>
+  <header class="top">
+    <div>
+      <h1>Temperatura superficial del mar</h1>
+      <p class="sub">Antártica · Paso Drake, Shetland del Sur y Península Antártica (56–72°S)</p>
+    </div>
+    <button id="refresh" class="refresh" aria-label="Actualizar">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+    </button>
+  </header>
+
+  <div id="errors" class="banner warn" hidden></div>
+
+  <div class="modes" id="modes" role="group" aria-label="Variable a mostrar" hidden>
+    <button type="button" data-mode="temp" aria-pressed="true">Temperatura</button>
+    <button type="button" data-mode="anom" aria-pressed="false">Anomalía</button>
+  </div>
+
+  <section class="zsum" aria-live="polite">
+    <div class="zsum-head">
+      <span class="lbl" id="lbl">Promedio por zona</span>
+      <span id="updated" class="muted small">Cargando…</span>
+    </div>
+    <div id="zones" class="zgrid"></div>
+    <div id="zonenote" class="muted small" style="margin-top:8px"></div>
+    <div id="climnote" class="muted small" hidden></div>
+  </section>
+
+  <div id="map" role="region" aria-label="Mapa de sensores"></div>
+  <div class="legend" id="legend"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       TABLA "¿Por qué algunos círculos están en gris?"
+       Para editarla: cambia el texto de las filas <tr> de abajo.
+       Si cambias un límite en sensors.config.mjs (staleAfterHours),
+       actualiza también aquí la columna "Gris después de".
+       ═══════════════════════════════════════════════════════════════════ -->
+  <details class="info">
+    <summary>¿Por qué algunos círculos están en gris?</summary>
+    <div class="info-body">
+    <p>Un sensor se muestra en gris cuando su último dato es más antiguo que el límite de su tipo de fuente. No indica mala calidad: es la última medición real, pero ya no es reciente. Los sensores en gris no cuentan en el promedio de cada zona.</p>
+    <table>
+      <thead>
+        <tr><th>Fuente</th><th>Gris después de</th><th>Por qué</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Estaciones SHOA (bases Prat y O'Higgins)</td><td>6 horas</td><td>Envían un dato por minuto vía satélite.</td></tr>
+        <tr><td>Boyas de deriva (GDP)</td><td>1 día</td><td>Reportan cada hora, pero el GTS puede atrasarse.</td></tr>
+        <tr><td>Buques VOS y otros buques</td><td>2 días</td><td>Reportan cada 3–6 h y solo mientras navegan por la zona.</td></tr>
+        <tr><td>Boyas fondeadas (GTS)</td><td>1 día</td><td>Reportan cada hora.</td></tr>
+        <tr><td>Flotadores Argo</td><td>11 días</td><td>Suben a la superficie una vez cada ~10 días.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </details>
+
+  <section class="sensors" aria-label="Sensores">
+    <div class="sec-head"><h2>Sensores</h2>
+      <div class="groupby" role="group" aria-label="Agrupar la lista por">
+        <button type="button" data-group="source" aria-pressed="true">Por fuente</button>
+        <button type="button" data-group="zone" aria-pressed="false">Por zona</button>
+      </div>
+    </div>
+    <div id="list" class="acc"></div>
+  </section>
+
+  <footer class="foot">
+    <p class="credit">Creado por D. Narváez (<a href="mailto:dnarvaez@oceanografia.udec.cl">dnarvaez@oceanografia.udec.cl</a>)</p>
+    <span id="count"></span> · Datos: SHOA (Red Mareográfica Nacional), GTS vía NOAA OSMC (Global Drifter Program, Argo, buques VOS) · Batimetría: GEBCO Compilation Group (2026) GEBCO_2026 Grid
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>
