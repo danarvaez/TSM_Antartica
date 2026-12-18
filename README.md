@@ -19,11 +19,11 @@ server.mjs                              para probar en el computador
 
 ## Publicarlo (una sola vez)
 
-1. Crea en GitHub un repositorio **público** llamado `COPAS_TSM_Antartica` y sube todos los archivos (incluida la carpeta `climatology/`). Si el explorador oculta la carpeta `.github`, créala con "Add file → Create new file" escribiendo `.github/workflows/pages.yml`.
+1. Crea en GitHub un repositorio **público** llamado `TSM_Antartica` y sube todos los archivos (incluida la carpeta `climatology/`). Si el explorador oculta la carpeta `.github`, créala con "Add file → Create new file" escribiendo `.github/workflows/pages.yml`.
 2. **Settings → Pages → Source: GitHub Actions**.
-3. **Actions → "Actualizar y publicar TSM Antartica" → Run workflow**. El sitio queda en `https://danarvaez.github.io/COPAS_TSM_Antartica/`.
+3. **Actions → "Actualizar y publicar TSM Antartica" → Run workflow**. El sitio queda en `https://danarvaez.github.io/TSM_Antartica/`.
 4. (Recomendado) En cron-job.org, igual que en TSM Chile, un disparo cada 30 min con POST a
-   `https://api.github.com/repos/danarvaez/COPAS_TSM_Antartica/actions/workflows/pages.yml/dispatches`
+   `https://api.github.com/repos/danarvaez/TSM_Antartica/actions/workflows/pages.yml/dispatches`
    con cuerpo `{"ref":"main"}` y un token fine-grained de este repositorio (permiso Actions: Read and write).
 
 No necesita Secrets: no hay boyas COPAS en la Antártica (`sofar.enabled: false`). Si algún día se instala una, se activa en `sensors.config.mjs` y se agregan `SOFAR_TOKEN` y `SOFAR_SPOTTERS` como en TSM Chile.
